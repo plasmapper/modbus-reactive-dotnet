@@ -1,0 +1,113 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reactive.Linq;
+using System.Reactive.Subjects;
+using PL.Reactive;
+
+namespace PL.Modbus.Reactive
+{
+    /// <summary>
+    /// Represents a parameter bound to a single or multiple holding registers.
+    /// </summary>
+    /// <typeparam name="T">The type of the parameter value.</typeparam>
+    public class HoldingRegisterParameter<T> : IParameter<T>
+    {
+        private readonly IClient _client;
+        private readonly ushort _address;
+        private readonly ushort _count;
+        private readonly Converter<List<ushort>, T> _memoryToParameterConverter;
+        private readonly Converter<T, List<ushort>> _parameterToMemoryConverter = null;
+        private readonly Patcher<List<ushort>, T> _memoryPatcher = null;
+        private readonly BehaviorSubject<T> _behaviorSubject;
+        private readonly ISubject<T> _synchronizedSubject;
+
+        /// <summary>
+        /// Initializes a new instance of the HoldingRegisterParameter class with a binding to a single holding register.
+        /// </summary>
+        /// <param name="memoryArea">Memory area.</param>
+        /// <param name="offset">Offset within the memory area.</param>
+        /// <param name="memoryToParameterConverter">Converter from memory to parameter value.</param>
+        /// <param name="parameterToMemoryConverter">Converter from parameter to memory value.</param>
+        public HoldingRegisterParameter(HoldingRegisters memoryArea, ushort offset,
+            Converter<ushort, T> memoryToParameterConverter, Converter<T, ushort> parameterToMemoryConverter)
+            : this(memoryArea, offset, 1, value => memoryToParameterConverter(value[0]), value => new List<ushort>() { parameterToMemoryConverter(value) }) { }
+
+        /// <summary>
+        /// Initializes a new instance of the HoldingRegisterParameter class with a binding to multiple holding registers.
+        /// </summary>
+        /// <param name="memoryArea">Memory area.</param>
+        /// <param name="offset">Offset within the memory area.</param>
+        /// <param name="count">Number of holding registers.</param>
+        /// <param name="memoryToParameterConverter">Converter from memory to parameter value.</param>
+        /// <param name="parameterToMemoryConverter">Converter from parameter value to memory.</param>
+        public HoldingRegisterParameter(HoldingRegisters memoryArea, ushort offset, ushort count,
+            Converter<List<ushort>, T> memoryToParameterConverter, Converter<T, List<ushort>> parameterToMemoryConverter)
+            : this(memoryArea, offset, count, memoryToParameterConverter)
+        {
+            _parameterToMemoryConverter = parameterToMemoryConverter;
+        }
+
+        /// <summary>
+        /// Initializes a new instance of the HoldingRegisterParameter class with a binding to multiple holding registers.
+        /// </summary>
+        /// <param name="memoryArea">Memory area.</param>
+        /// <param name="offset">Offset within the memory area.</param>
+        /// <param name="count">Number of holding registers.</param>
+        /// <param name="memoryToParameterConverter">Converter from memory to parameter value.</param>
+        /// <param name="memoryPatcher">Memory patcher.</param>
+        public HoldingRegisterParameter(HoldingRegisters memoryArea, ushort offset, ushort count,
+            Converter<List<ushort>, T> memoryToParameterConverter, Patcher<List<ushort>, T> memoryPatcher)
+            : this(memoryArea, offset, count, memoryToParameterConverter)
+        {
+            _memoryPatcher = memoryPatcher;
+        }
+
+        private HoldingRegisterParameter(HoldingRegisters memoryArea, ushort offset, ushort count, Converter<List<ushort>, T> memoryToParameterConverter)
+        {
+            if (count == 0)
+                throw new ArgumentOutOfRangeException(nameof(count));
+            if (offset + count > memoryArea.Count)
+                throw new ArgumentException("Offset should be inside the memory area.");
+
+            _client = memoryArea.Client;
+            _address = (ushort)(memoryArea.Address + offset);
+            _count = count;
+            _memoryToParameterConverter = memoryToParameterConverter;
+
+            _behaviorSubject = new BehaviorSubject<T>(memoryToParameterConverter(Enumerable.Repeat((ushort)0, count).ToList()));
+            _synchronizedSubject = Subject.Synchronize(_behaviorSubject);
+
+            memoryArea.Select(data => memoryToParameterConverter(data.Skip(offset).Take(count).ToList())).Subscribe(_synchronizedSubject);
+        }
+
+        /// <inheritdoc />
+        public T Value => _behaviorSubject.Value;
+
+        /// <inheritdoc />
+        public IDisposable Subscribe(IObserver<T> observer) => _synchronizedSubject.DistinctUntilChanged().Subscribe(observer);
+
+        /// <inheritdoc />
+        public void SetValue(T value)
+        {
+            if (_parameterToMemoryConverter == null && _memoryPatcher == null)
+                throw new InvalidOperationException("Neither parameter to memory converter nor memory patcher is defined.");
+
+            lock (_client)
+            {
+                List<ushort> registers;
+                if (_parameterToMemoryConverter != null)
+                    registers = _parameterToMemoryConverter(value);
+                else
+                    registers = _memoryPatcher(_client.ReadHoldingRegisters(_address, _count), value);
+
+                if (_count == 1)
+                    _client.WriteSingleHoldingRegister(_address, registers[0]);
+                else
+                    _client.WriteMultipleHoldingRegisters(_address, registers);
+            }
+
+            _synchronizedSubject.OnNext(_memoryToParameterConverter(_client.ReadHoldingRegisters(_address, _count)));
+        }
+    }
+}

@@ -1,5 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 
 namespace PL.Modbus.Reactive
 {
@@ -15,10 +14,10 @@ namespace PL.Modbus.Reactive
         /// <param name="offset">Offset within the memory area.</param>
         public HoldingRegisterSingleLE(HoldingRegisters memoryArea, ushort offset)
             : base(memoryArea, offset, 2,
-                  registers => BitConverter.ToSingle(new byte[] { (byte)registers[0], (byte)(registers[0] >> 8), (byte)registers[1], (byte)(registers[1] >> 8) }, 0),
+                  registers => EndianConverter.ToSingle(new byte[] { (byte)registers[0], (byte)(registers[0] >> 8), (byte)registers[1], (byte)(registers[1] >> 8) }),
                   value =>
                   {
-                      var bytes = BitConverter.GetBytes(value);
+                      var bytes = EndianConverter.GetLittleEndianBytes(value);
                       return new List<ushort>() { (ushort)(bytes[0] | (bytes[1] << 8)), (ushort)(bytes[2] | (bytes[3] << 8)) };
                   })
         { }

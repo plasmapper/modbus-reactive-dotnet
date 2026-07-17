@@ -92,21 +92,23 @@ namespace PL.Modbus.Reactive
             if (_parameterToMemoryConverter == null && _memoryPatcher == null)
                 throw new InvalidOperationException("Neither parameter to memory converter nor memory patcher is defined.");
 
-            lock (_client)
+            using (var session = _client.CreateSession())
             {
                 List<bool> coils;
                 if (_parameterToMemoryConverter != null)
                     coils = _parameterToMemoryConverter(value);
                 else
-                    coils = _memoryPatcher(_client.ReadCoils(_address, _count), value);
+                    coils = _memoryPatcher(session.ReadCoils(_address, _count), value);
 
                 if (_count == 1)
-                    _client.WriteSingleCoil(_address, coils[0]);
+                    session.WriteSingleCoil(_address, coils[0]);
                 else
-                    _client.WriteMultipleCoils(_address, coils);
+                    session.WriteMultipleCoils(_address, coils);
+
+                value = _memoryToParameterConverter(session.ReadCoils(_address, _count));
             }
 
-            _synchronizedSubject.OnNext(_memoryToParameterConverter(_client.ReadCoils(_address, _count)));
+            _synchronizedSubject.OnNext(value);
         }
     }
 }

@@ -7,7 +7,6 @@
     {
         /// <summary>
         /// Initializes a new instance of the InputRegisterInt64LE class.
-        /// Initializes a new instance of the InputRegisterInt64LE class.
         /// </summary>
         /// <param name="memoryArea">Memory area.</param>
         /// <param name="offset">Offset within the memory area.</param>

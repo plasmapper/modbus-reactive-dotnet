@@ -9,7 +9,6 @@ namespace PL.Modbus.Reactive
     {
         /// <summary>
         /// Initializes a new instance of the HoldingRegisterInt64LE class.
-        /// Initializes a new instance of the HoldingRegisterInt64LE class.
         /// </summary>
         /// <param name="memoryArea">Memory area.</param>
         /// <param name="offset">Offset within the memory area.</param>

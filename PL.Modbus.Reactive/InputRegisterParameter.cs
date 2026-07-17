@@ -11,10 +11,12 @@ namespace PL.Modbus.Reactive
     /// Represents a parameter bound to a single or multiple input registers.
     /// </summary>
     /// <typeparam name="T">The type of the parameter value.</typeparam>
-    public class InputRegisterParameter<T> : IReadOnlyParameter<T>
+    public class InputRegisterParameter<T> : IReadOnlyParameter<T>, IDisposable
     {
         private readonly BehaviorSubject<T> _behaviorSubject;
         private readonly ISubject<T> _synchronizedSubject;
+        private readonly IDisposable _memoryAreaSubscription;
+        private bool _disposed;
 
         /// <summary>
         /// Initializes a new instance of the InputRegisterParameter class with a binding to a single input register.
@@ -42,7 +44,7 @@ namespace PL.Modbus.Reactive
             _behaviorSubject = new BehaviorSubject<T>(memoryToParameterConverter(Enumerable.Repeat((ushort)0, count).ToList()));
             _synchronizedSubject = Subject.Synchronize(_behaviorSubject);
 
-            memoryArea.Select(data => memoryToParameterConverter(data.Skip(offset).Take(count).ToList())).Subscribe(_synchronizedSubject);
+            _memoryAreaSubscription = memoryArea.Select(data => memoryToParameterConverter(data.Skip(offset).Take(count).ToList())).Subscribe(_synchronizedSubject);
         }
 
         /// <inheritdoc />
@@ -50,5 +52,31 @@ namespace PL.Modbus.Reactive
 
         /// <inheritdoc />
         public IDisposable Subscribe(IObserver<T> observer) => _synchronizedSubject.DistinctUntilChanged().Subscribe(observer);
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        /// <summary>
+        /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
+        /// </summary>
+        /// <param name="disposing">Indicates whether the method call comes from a Dispose method (true) or from a finalizer (false).</param>
+        protected virtual void Dispose(bool disposing)
+        {
+            if (_disposed)
+                return;
+
+            if (disposing)
+            {
+                _memoryAreaSubscription.Dispose();
+                _synchronizedSubject.OnCompleted();
+                _behaviorSubject.Dispose();
+            }
+
+            _disposed = true;
+        }
     }
 }

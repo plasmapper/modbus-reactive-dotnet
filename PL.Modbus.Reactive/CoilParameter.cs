@@ -11,7 +11,7 @@ namespace PL.Modbus.Reactive
     /// Represents a parameter bound to a single or multiple coils.
     /// </summary>
     /// <typeparam name="T">The type of the parameter value.</typeparam>
-    public class CoilParameter<T> : IParameter<T>
+    public class CoilParameter<T> : IParameter<T>, IDisposable
     {
         private readonly IClient _client;
         private readonly ushort _address;
@@ -19,8 +19,10 @@ namespace PL.Modbus.Reactive
         private readonly Converter<List<bool>, T> _memoryToParameterConverter;
         private readonly Converter<T, List<bool>> _parameterToMemoryConverter = null;
         private readonly Patcher<List<bool>, T> _memoryPatcher = null;
-        private readonly BehaviorSubject<T> _behaviousSubject;
+        private readonly BehaviorSubject<T> _behaviorSubject;
         private readonly ISubject<T> _synchronizedSubject;
+        private readonly IDisposable _memoryAreaSubscription;
+        private bool _disposed;
 
         /// <summary>
         /// Initializes a new instance of the CoilParameter class with a binding to a single coil.
@@ -74,17 +76,43 @@ namespace PL.Modbus.Reactive
             _count = count;
             _memoryToParameterConverter = memoryToParameterConverter;
 
-            _behaviousSubject = new BehaviorSubject<T>(memoryToParameterConverter(Enumerable.Repeat(false, count).ToList()));
-            _synchronizedSubject = Subject.Synchronize(_behaviousSubject);
+            _behaviorSubject = new BehaviorSubject<T>(memoryToParameterConverter(Enumerable.Repeat(false, count).ToList()));
+            _synchronizedSubject = Subject.Synchronize(_behaviorSubject);
 
-            memoryArea.Select(data => memoryToParameterConverter(data.Skip(offset).Take(count).ToList())).Subscribe(_synchronizedSubject);
+            _memoryAreaSubscription = memoryArea.Select(data => memoryToParameterConverter(data.Skip(offset).Take(count).ToList())).Subscribe(_synchronizedSubject);
         }
 
         /// <inheritdoc />
-        public T Value => _behaviousSubject.Value;
+        public T Value => _behaviorSubject.Value;
 
         /// <inheritdoc />
         public IDisposable Subscribe(IObserver<T> observer) => _synchronizedSubject.DistinctUntilChanged().Subscribe(observer);
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        /// <summary>
+        /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
+        /// </summary>
+        /// <param name="disposing">Indicates whether the method call comes from a Dispose method (true) or from a finalizer (false).</param>
+        protected virtual void Dispose(bool disposing)
+        {
+            if (_disposed)
+                return;
+
+            if (disposing)
+            {
+                _memoryAreaSubscription.Dispose();
+                _synchronizedSubject.OnCompleted();
+                _behaviorSubject.Dispose();
+            }
+
+            _disposed = true;
+        }
 
         /// <inheritdoc />
         public void SetValue(T value)

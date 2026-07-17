@@ -11,10 +11,12 @@ namespace PL.Modbus.Reactive
     /// Represents a parameter bound to a single or multiple discrete inputs.
     /// </summary>
     /// <typeparam name="T">The type of the parameter value.</typeparam>
-    public class DiscreteInputParameter<T> : IReadOnlyParameter<T>
+    public class DiscreteInputParameter<T> : IReadOnlyParameter<T>, IDisposable
     {
-        private readonly BehaviorSubject<T> _behaviousSubject;
+        private readonly BehaviorSubject<T> _behaviorSubject;
         private readonly ISubject<T> _synchronizedSubject;
+        private readonly IDisposable _memoryAreaSubscription;
+        private bool _disposed;
 
         /// <summary>
         /// Initializes a new instance of the DiscreteInputParameter class with a binding to a single discrete input.
@@ -39,16 +41,42 @@ namespace PL.Modbus.Reactive
             if (offset + count > memoryArea.Count)
                 throw new ArgumentException("Offset should be inside the memory area.");
 
-            _behaviousSubject = new BehaviorSubject<T>(memoryToParameterConverter(Enumerable.Repeat(false, count).ToList()));
-            _synchronizedSubject = Subject.Synchronize(_behaviousSubject);
+            _behaviorSubject = new BehaviorSubject<T>(memoryToParameterConverter(Enumerable.Repeat(false, count).ToList()));
+            _synchronizedSubject = Subject.Synchronize(_behaviorSubject);
 
-            memoryArea.Select(data => memoryToParameterConverter(data.Skip(offset).Take(count).ToList())).Subscribe(_synchronizedSubject);
+            _memoryAreaSubscription = memoryArea.Select(data => memoryToParameterConverter(data.Skip(offset).Take(count).ToList())).Subscribe(_synchronizedSubject);
         }
 
         /// <inheritdoc />
-        public T Value => _behaviousSubject.Value;
+        public T Value => _behaviorSubject.Value;
 
         /// <inheritdoc />
         public IDisposable Subscribe(IObserver<T> observer) => _synchronizedSubject.DistinctUntilChanged().Subscribe(observer);
+
+        /// <inheritdoc />
+        public void Dispose()
+        {
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        /// <summary>
+        /// Performs application-defined tasks associated with freeing, releasing, or resetting unmanaged resources.
+        /// </summary>
+        /// <param name="disposing">Indicates whether the method call comes from a Dispose method (true) or from a finalizer (false).</param>
+        protected virtual void Dispose(bool disposing)
+        {
+            if (_disposed)
+                return;
+
+            if (disposing)
+            {
+                _memoryAreaSubscription.Dispose();
+                _synchronizedSubject.OnCompleted();
+                _behaviorSubject.Dispose();
+            }
+
+            _disposed = true;
+        }
     }
 }

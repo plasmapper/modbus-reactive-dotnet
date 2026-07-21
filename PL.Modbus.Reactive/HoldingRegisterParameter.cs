@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
+using System.Threading;
+using System.Threading.Tasks;
 using PL.Reactive;
 
 namespace PL.Modbus.Reactive
@@ -11,7 +13,7 @@ namespace PL.Modbus.Reactive
     /// Represents a parameter bound to a single or multiple holding registers.
     /// </summary>
     /// <typeparam name="T">The type of the parameter value.</typeparam>
-    public class HoldingRegisterParameter<T> : IParameter<T>, IDisposable
+    public class HoldingRegisterParameter<T> : IParameter<T>, IAsyncParameter<T>, IDisposable
     {
         private readonly IClient _client;
         private readonly ushort _address;
@@ -135,6 +137,31 @@ namespace PL.Modbus.Reactive
                     session.WriteMultipleHoldingRegisters(_address, registers);
 
                 value = _memoryToParameterConverter(session.ReadHoldingRegisters(_address, _count));
+            }
+
+            _synchronizedSubject.OnNext(value);
+        }
+
+        /// <inheritdoc />
+        public async Task SetValueAsync(T value, CancellationToken cancellationToken = default)
+        {
+            if (_parameterToMemoryConverter == null && _memoryPatcher == null)
+                throw new InvalidOperationException("Neither parameter to memory converter nor memory patcher is defined.");
+
+            using (var session = await _client.CreateSessionAsync(cancellationToken).ConfigureAwait(false))
+            {
+                List<ushort> registers;
+                if (_parameterToMemoryConverter != null)
+                    registers = _parameterToMemoryConverter(value);
+                else
+                    registers = _memoryPatcher(await session.ReadHoldingRegistersAsync(_address, _count, cancellationToken).ConfigureAwait(false), value);
+
+                if (_count == 1)
+                    await session.WriteSingleHoldingRegisterAsync(_address, registers[0], cancellationToken).ConfigureAwait(false);
+                else
+                    await session.WriteMultipleHoldingRegistersAsync(_address, registers, cancellationToken).ConfigureAwait(false);
+
+                value = _memoryToParameterConverter(await session.ReadHoldingRegistersAsync(_address, _count, cancellationToken).ConfigureAwait(false));
             }
 
             _synchronizedSubject.OnNext(value);

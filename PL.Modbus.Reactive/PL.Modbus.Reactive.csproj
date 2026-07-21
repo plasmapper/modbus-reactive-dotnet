@@ -31,7 +31,7 @@
 
   <ItemGroup>
     <PackageReference Include="PL.Modbus" Version="3.0.0" />
-    <PackageReference Include="PL.Reactive" Version="1.0.1" />
+    <PackageReference Include="PL.Reactive" Version="1.3.0" />
   </ItemGroup>
 	
 </Project>

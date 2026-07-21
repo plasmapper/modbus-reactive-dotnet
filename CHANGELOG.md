@@ -7,6 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 ### Added
 - IDisposable support in Parameter classes.
+- Asynchronous refresh and write support (RefreshAsync, SetValueAsync).
 
 ### Fixed
 - Unsafe client locking in parameter writes.

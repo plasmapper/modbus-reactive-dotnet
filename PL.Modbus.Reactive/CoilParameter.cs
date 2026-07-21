@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
+using System.Threading;
+using System.Threading.Tasks;
 using PL.Reactive;
 
 namespace PL.Modbus.Reactive
@@ -11,7 +13,7 @@ namespace PL.Modbus.Reactive
     /// Represents a parameter bound to a single or multiple coils.
     /// </summary>
     /// <typeparam name="T">The type of the parameter value.</typeparam>
-    public class CoilParameter<T> : IParameter<T>, IDisposable
+    public class CoilParameter<T> : IParameter<T>, IAsyncParameter<T>, IDisposable
     {
         private readonly IClient _client;
         private readonly ushort _address;
@@ -134,6 +136,31 @@ namespace PL.Modbus.Reactive
                     session.WriteMultipleCoils(_address, coils);
 
                 value = _memoryToParameterConverter(session.ReadCoils(_address, _count));
+            }
+
+            _synchronizedSubject.OnNext(value);
+        }
+
+        /// <inheritdoc />
+        public async Task SetValueAsync(T value, CancellationToken cancellationToken = default)
+        {
+            if (_parameterToMemoryConverter == null && _memoryPatcher == null)
+                throw new InvalidOperationException("Neither parameter to memory converter nor memory patcher is defined.");
+
+            using (var session = await _client.CreateSessionAsync(cancellationToken).ConfigureAwait(false))
+            {
+                List<bool> coils;
+                if (_parameterToMemoryConverter != null)
+                    coils = _parameterToMemoryConverter(value);
+                else
+                    coils = _memoryPatcher(await session.ReadCoilsAsync(_address, _count, cancellationToken).ConfigureAwait(false), value);
+
+                if (_count == 1)
+                    await session.WriteSingleCoilAsync(_address, coils[0], cancellationToken).ConfigureAwait(false);
+                else
+                    await session.WriteMultipleCoilsAsync(_address, coils, cancellationToken).ConfigureAwait(false);
+
+                value = _memoryToParameterConverter(await session.ReadCoilsAsync(_address, _count, cancellationToken).ConfigureAwait(false));
             }
 
             _synchronizedSubject.OnNext(value);

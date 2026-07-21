@@ -120,6 +120,8 @@ namespace PL.Modbus.Reactive
         /// <inheritdoc />
         public void SetValue(T value)
         {
+            if (_disposed)
+                throw new ObjectDisposedException(GetType().FullName);
             if (_parameterToMemoryConverter == null && _memoryPatcher == null)
                 throw new InvalidOperationException("Neither parameter to memory converter nor memory patcher is defined.");
 
@@ -145,6 +147,8 @@ namespace PL.Modbus.Reactive
         /// <inheritdoc />
         public async Task SetValueAsync(T value, CancellationToken cancellationToken = default)
         {
+            if (_disposed)
+                throw new ObjectDisposedException(GetType().FullName);
             if (_parameterToMemoryConverter == null && _memoryPatcher == null)
                 throw new InvalidOperationException("Neither parameter to memory converter nor memory patcher is defined.");
 

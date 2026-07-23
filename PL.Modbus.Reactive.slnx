@@ -1,3 +1,4 @@
 <Solution>
   <Project Path="PL.Modbus.Reactive/PL.Modbus.Reactive.csproj" />
+  <Project Path="PL.Modbus.Reactive.Tests/PL.Modbus.Reactive.Tests.csproj" />
 </Solution>

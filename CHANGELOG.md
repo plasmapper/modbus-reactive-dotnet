@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - File name mismatches and duplicated doc comments in some parameter classes.
 - Host-endianness-dependent conversion in Single parameter classes.
 - Missing disposed check in SetValue/SetValueAsync in parameter classes.
+- DistinctUntilChanged in memory area classes comparing List instances by reference instead of by content, so it never suppressed duplicate refreshes.
 
 ## [1.0.0] - 2026-05-27
 Initial release.

@@ -70,7 +70,7 @@ namespace PL.Modbus.Reactive
         }
 
         /// <inheritdoc />
-        public IDisposable Subscribe(IObserver<List<ushort>> observer) => _synchronizedSubject.DistinctUntilChanged().Subscribe(observer);
+        public IDisposable Subscribe(IObserver<List<ushort>> observer) => _synchronizedSubject.DistinctUntilChanged(ListEqualityComparer<ushort>.Instance).Subscribe(observer);
 
         /// <inheritdoc />
         public void Dispose()

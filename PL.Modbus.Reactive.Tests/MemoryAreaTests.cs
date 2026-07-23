@@ -9,12 +9,6 @@ public abstract class MemoryAreaTests<TMemoryArea, TElement>
     protected abstract TElement[] GetDeviceMemory(FakeClient client);
     protected abstract List<TElement> CreateSampleValues(int seed, int count);
 
-    private static void SetDeviceMemory(TElement[] memory, ushort address, List<TElement> values)
-    {
-        for (int i = 0; i < values.Count; i++)
-            memory[address + i] = values[i];
-    }
-
     [Fact]
     public void Constructor_CountZero_ThrowsArgumentOutOfRangeException()
     {
@@ -35,7 +29,7 @@ public abstract class MemoryAreaTests<TMemoryArea, TElement>
     public void Refresh_ReadsFromClientAtAddressAndCount()
     {
         var client = new FakeClient();
-        SetDeviceMemory(GetDeviceMemory(client), 4, CreateSampleValues(1, 3));
+        TestHelpers.SetDeviceMemory(GetDeviceMemory(client), 4, CreateSampleValues(1, 3));
         using var memoryArea = Create(client, 4, 3);
         List<TElement>? received = null;
         using var subscription = memoryArea.Subscribe(value => received = value);
@@ -49,7 +43,7 @@ public abstract class MemoryAreaTests<TMemoryArea, TElement>
     public async Task RefreshAsync_ReadsFromClientAtAddressAndCount()
     {
         var client = new FakeClient();
-        SetDeviceMemory(GetDeviceMemory(client), 4, CreateSampleValues(1, 3));
+        TestHelpers.SetDeviceMemory(GetDeviceMemory(client), 4, CreateSampleValues(1, 3));
         using var memoryArea = Create(client, 4, 3);
         List<TElement>? received = null;
         using var subscription = memoryArea.Subscribe(value => received = value);
@@ -92,7 +86,7 @@ public abstract class MemoryAreaTests<TMemoryArea, TElement>
     public void Subscribe_MultipleSubscribers_AllReceiveRefreshedValue()
     {
         var client = new FakeClient();
-        SetDeviceMemory(GetDeviceMemory(client), 4, CreateSampleValues(1, 3));
+        TestHelpers.SetDeviceMemory(GetDeviceMemory(client), 4, CreateSampleValues(1, 3));
         using var memoryArea = Create(client, 4, 3);
         List<TElement>? received1 = null;
         List<TElement>? received2 = null;
@@ -122,7 +116,7 @@ public abstract class MemoryAreaTests<TMemoryArea, TElement>
     public void Refresh_CalledTwiceWithIdenticalData_DoesNotNotifyTwice()
     {
         var client = new FakeClient();
-        SetDeviceMemory(GetDeviceMemory(client), 4, CreateSampleValues(1, 3));
+        TestHelpers.SetDeviceMemory(GetDeviceMemory(client), 4, CreateSampleValues(1, 3));
         using var memoryArea = Create(client, 4, 3);
         var receivedCount = 0;
         using var subscription = memoryArea.Subscribe(_ => receivedCount++);
@@ -142,9 +136,9 @@ public abstract class MemoryAreaTests<TMemoryArea, TElement>
         var receivedCount = 0;
         using var subscription = memoryArea.Subscribe(_ => receivedCount++);
 
-        SetDeviceMemory(memory, 4, CreateSampleValues(1, 3));
+        TestHelpers.SetDeviceMemory(memory, 4, CreateSampleValues(1, 3));
         memoryArea.Refresh();
-        SetDeviceMemory(memory, 4, CreateSampleValues(2, 3));
+        TestHelpers.SetDeviceMemory(memory, 4, CreateSampleValues(2, 3));
         memoryArea.Refresh();
 
         Assert.Equal(2, receivedCount);

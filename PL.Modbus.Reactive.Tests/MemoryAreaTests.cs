@@ -6,16 +6,9 @@ public abstract class MemoryAreaTests<TMemoryArea, TElement>
     where TMemoryArea : IObservable<List<TElement>>, IRefreshable, IAsyncRefreshable, IDisposable
 {
     protected abstract TMemoryArea Create(FakeClient client, ushort address, ushort count);
+    protected abstract TMemoryArea CreateWithVariableCount(FakeClient client, ushort address, Func<ushort> count);
     protected abstract TElement[] GetDeviceMemory(FakeClient client);
     protected abstract List<TElement> CreateSampleValues(int seed, int count);
-
-    [Fact]
-    public void Constructor_CountZero_ThrowsArgumentOutOfRangeException()
-    {
-        var client = new FakeClient();
-
-        Assert.Throws<ArgumentOutOfRangeException>(() => Create(client, 0, 0));
-    }
 
     [Fact]
     public void Constructor_AddressPlusCountExceeds0x10000_ThrowsArgumentException()
@@ -23,6 +16,70 @@ public abstract class MemoryAreaTests<TMemoryArea, TElement>
         var client = new FakeClient();
 
         Assert.Throws<ArgumentException>(() => Create(client, 65534, 3));
+    }
+
+    [Fact]
+    public void Refresh_CountZero_DoesNotNotify()
+    {
+        var client = new FakeClient();
+        using var memoryArea = Create(client, 4, 0);
+        var receivedCount = 0;
+        using var subscription = memoryArea.Subscribe(_ => receivedCount++);
+
+        memoryArea.Refresh();
+
+        Assert.Equal(0, receivedCount);
+    }
+
+    [Fact]
+    public void Refresh_CountOverridden_ReadsOverriddenCount()
+    {
+        var client = new FakeClient();
+        TestHelpers.SetDeviceMemory(GetDeviceMemory(client), 4, CreateSampleValues(1, 5));
+        using var memoryArea = CreateWithVariableCount(client, 4, () => 3);
+        List<TElement>? received = null;
+        using var subscription = memoryArea.Subscribe(value => received = value);
+
+        memoryArea.Refresh();
+
+        Assert.Equal(CreateSampleValues(1, 3), received);
+    }
+
+    [Fact]
+    public void Refresh_CountOverrideChangedBetweenRefreshes_ReadsNewCount()
+    {
+        var client = new FakeClient();
+        TestHelpers.SetDeviceMemory(GetDeviceMemory(client), 4, CreateSampleValues(1, 5));
+        ushort count = 3;
+        using var memoryArea = CreateWithVariableCount(client, 4, () => count);
+        var received = new List<List<TElement>>();
+        using var subscription = memoryArea.Subscribe(received.Add);
+
+        memoryArea.Refresh();
+        count = 5;
+        memoryArea.Refresh();
+
+        Assert.Equal(2, received.Count);
+        Assert.Equal(CreateSampleValues(1, 3), received[0]);
+        Assert.Equal(CreateSampleValues(1, 5), received[1]);
+    }
+
+    [Fact]
+    public void Refresh_CountOverrideExceedsAddressRange_ThrowsInvalidOperationException()
+    {
+        var client = new FakeClient();
+        using var memoryArea = CreateWithVariableCount(client, 65535, () => 2);
+
+        Assert.Throws<InvalidOperationException>(memoryArea.Refresh);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_CountOverrideExceedsAddressRange_ThrowsInvalidOperationException()
+    {
+        var client = new FakeClient();
+        using var memoryArea = CreateWithVariableCount(client, 65535, () => 2);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => memoryArea.RefreshAsync());
     }
 
     [Fact]

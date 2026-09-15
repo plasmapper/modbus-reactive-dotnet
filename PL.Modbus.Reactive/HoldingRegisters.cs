@@ -15,6 +15,7 @@ namespace PL.Modbus.Reactive
     {
         private readonly Subject<List<ushort>> _subject = new Subject<List<ushort>>();
         private readonly ISubject<List<ushort>> _synchronizedSubject;
+        private readonly ushort _count;
         private bool _disposed;
 
         /// <summary>
@@ -25,14 +26,12 @@ namespace PL.Modbus.Reactive
         /// <param name="count">Number of holding registers.</param>
         public HoldingRegisters(IClient client, ushort address, ushort count)
         {
-            if (count == 0)
-                throw new ArgumentOutOfRangeException(nameof(count));
             if (address + count > 0x10000)
                 throw new ArgumentException("Holding register address range should be inside 0..65535.");
 
             Client = client;
             Address = address;
-            Count = count;
+            _count = count;
             _synchronizedSubject = Subject.Synchronize(_subject);
         }
 
@@ -47,9 +46,10 @@ namespace PL.Modbus.Reactive
         public ushort Address { get; private set; }
 
         /// <summary>
-        /// Gets the number of holding registers.
+        /// Gets the number of holding registers. The base implementation returns the number passed to the constructor. Override it in a derived
+        /// class to return a number that depends on runtime client state, such as the device firmware version.
         /// </summary>
-        public ushort Count { get; private set; }
+        public virtual ushort Count => _count;
 
         /// <inheritdoc />
         public void Refresh()
@@ -57,7 +57,13 @@ namespace PL.Modbus.Reactive
             if (_disposed)
                 throw new ObjectDisposedException(GetType().FullName);
 
-            _synchronizedSubject.OnNext(Client.ReadHoldingRegisters(Address, Count));
+            var count = Count;
+            if (Address + count > 0x10000)
+                throw new InvalidOperationException("Holding register address range should be inside 0..65535.");
+            if (count == 0)
+                return;
+
+            _synchronizedSubject.OnNext(Client.ReadHoldingRegisters(Address, count));
         }
 
         /// <inheritdoc />
@@ -66,7 +72,13 @@ namespace PL.Modbus.Reactive
             if (_disposed)
                 throw new ObjectDisposedException(GetType().FullName);
 
-            _synchronizedSubject.OnNext(await Client.ReadHoldingRegistersAsync(Address, Count, cancellationToken).ConfigureAwait(false));
+            var count = Count;
+            if (Address + count > 0x10000)
+                throw new InvalidOperationException("Holding register address range should be inside 0..65535.");
+            if (count == 0)
+                return;
+
+            _synchronizedSubject.OnNext(await Client.ReadHoldingRegistersAsync(Address, count, cancellationToken).ConfigureAwait(false));
         }
 
         /// <inheritdoc />

@@ -3,6 +3,7 @@ namespace PL.Modbus.Reactive.Tests;
 public class CoilParameterTests : ParameterTests<CoilParameter<List<bool>>, Coils, bool>
 {
     protected override Coils CreateMemoryArea(FakeClient client, ushort address, ushort count) => new(client, address, count);
+    protected override Coils CreateMemoryAreaWithVariableCount(FakeClient client, ushort address, Func<ushort> count) => new VariableCoils(client, address, count);
     protected override CoilParameter<List<bool>> CreateParameter(Coils memoryArea, ushort offset, ushort count) =>
         new(memoryArea, offset, count, data => data, data => data);
     protected override CoilParameter<List<bool>> CreateParameterWithPatcher(Coils memoryArea, ushort offset, ushort count) =>

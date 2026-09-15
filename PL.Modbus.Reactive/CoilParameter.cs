@@ -70,8 +70,8 @@ namespace PL.Modbus.Reactive
         {
             if (count == 0)
                 throw new ArgumentOutOfRangeException(nameof(count));
-            if (offset + count > memoryArea.Count)
-                throw new ArgumentException("Offset should be inside the memory area.");
+            if (memoryArea.Address + offset + count > 0x10000)
+                throw new ArgumentException("Coil address range should be inside 0..65535.");
 
             _client = memoryArea.Client;
             _address = (ushort)(memoryArea.Address + offset);
@@ -81,7 +81,10 @@ namespace PL.Modbus.Reactive
             _behaviorSubject = new BehaviorSubject<T>(memoryToParameterConverter(Enumerable.Repeat(false, count).ToList()));
             _synchronizedSubject = Subject.Synchronize(_behaviorSubject);
 
-            _memoryAreaSubscription = memoryArea.Select(data => memoryToParameterConverter(data.Skip(offset).Take(count).ToList())).Subscribe(_synchronizedSubject);
+            _memoryAreaSubscription = memoryArea
+                .Where(data => offset + count <= data.Count)
+                .Select(data => memoryToParameterConverter(data.GetRange(offset, count)))
+                .Subscribe(_synchronizedSubject);
         }
 
         /// <inheritdoc />
